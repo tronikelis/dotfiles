@@ -41,8 +41,8 @@ vim.api.nvim_create_autocmd("FileType", {
         end
 
         local success, parser = pcall(vim.treesitter.get_parser, ev.buf)
-        local ts_enabled = success and parser
-        vim.lsp.semantic_tokens.enable(not ts_enabled, {
+        local ts_exists = success and parser
+        vim.lsp.semantic_tokens.enable(not ts_exists, {
             bufnr = ev.buf,
         })
     end,
