@@ -206,9 +206,15 @@ ${prompt_newline//[%]/%%}\
 
 ZSH_AUTOSUGGEST_BUFFER_MAX_SIZE=50
 
-_comp_options+=(globdots)
 zstyle ':completion:*' special-dirs false
+zstyle ':completion:*' complete-options true
+zstyle ':completion:*' file-sort dummyvalue
+zstyle ':completion:*' use-cache yes
+zstyle ':completion:*' cache-path ~/.zcompcache
+# fuzzy completion for zsh
+zstyle ':completion:*' matcher-list '' 'm:{a-z\-}={A-Z\_}' 'r:|?=** m:{a-z\-}={A-Z\_}'
 
+# fzf-tab config
 # force zsh not to show completion menu, which allows fzf-tab to capture the unambiguous prefix
 zstyle ':completion:*' menu no
 # set list-colors to enable filename colorizing
@@ -219,9 +225,6 @@ zstyle ':fzf-tab:*' use-fzf-default-opts yes
 # fzf should complete ONLY with enter
 zstyle ':fzf-tab:*' fzf-flags --bind=tab:toggle+down
 
-zstyle ':completion:*' use-cache yes
-# fuzzy completion for zsh
-zstyle ':completion:*' matcher-list '' 'm:{a-z\-}={A-Z\_}' 'r:|?=** m:{a-z\-}={A-Z\_}'
 
 bindkey -e
 autoload -Uz compinit
@@ -229,6 +232,7 @@ if fttl ~/.zcompdump 24h; then
     rm ~/.zcompdump
 fi
 compinit -C
+_comp_options+=(globdots)
 
 # fzf-tab needs to be loaded after compinit, but before plugins which will wrap widgets
 source_if_exists ~/.zsh_plugins/fzf-tab/fzf-tab.plugin.zsh
