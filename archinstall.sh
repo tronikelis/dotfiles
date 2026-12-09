@@ -120,6 +120,8 @@ function setup_pacman_configs {
 function setup_packages {
 	echo "Setting up packages"
 	packages=(
+		"llvm"
+		"clang"
 		"rustup"
 		"rust-analyzer"
 		"plasma-meta"
