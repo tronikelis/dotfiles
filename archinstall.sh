@@ -42,6 +42,7 @@ echo "BOOT_DIR: $BOOT_DIR"
 echo "USERNAME: $USERNAME"
 echo "NVIDIA: $NVIDIA"
 echo "LOCALE: $LOCALE"
+echo "ZONEINFO: $ZONEINFO"
 echo
 
 echo -n "Proceed? [y/N] "
@@ -55,11 +56,6 @@ echo "Ok, doing some safety checks"
 
 if [[ "$(whoami)" != "root" ]]; then
 	echo "Run this as root"
-	exit 1
-fi
-
-if [[ "$(ls /boot)" ]]; then
-	echo "Non empty boot, aborting"
 	exit 1
 fi
 
@@ -90,12 +86,12 @@ function setup_locale_conf {
 	local locale="$(awk '{print $1}' <<<"$LOCALE")"
 tee /etc/locale.conf << EOF
 LANG=$en_locale
-LC_CTYPE=$locale
+LC_CTYPE=$en_locale
+LC_MESSAGES=$en_locale
 LC_NUMERIC=$locale
 LC_TIME=$locale
 LC_COLLATE=$locale
 LC_MONETARY=$locale
-LC_MESSAGES=$locale
 LC_PAPER=$locale
 LC_NAME=$locale
 LC_ADDRESS=$locale
@@ -124,11 +120,14 @@ function setup_pacman_configs {
 function setup_packages {
 	echo "Setting up packages"
 	packages=(
+		"rustup"
+		"rust-analyzer"
+		"plasma-meta"
+		"plasma-login-manager"
+		"which"
 		"sudo"
 		"vim"
 		"networkmanager"
-		"efibootmgr"
-		"grub"
 		"lvm2"
 		"firefox"
 		"docker"
@@ -170,14 +169,11 @@ function setup_packages {
 
 function setup_docker {
 	echo "Setting up docker"
-	systemctl start docker
 	systemctl enable docker
-	groupadd docker &>/dev/null
 }
 
 function setup_paccache {
 	echo "Setting up paccache"
-	systemctl start paccache.timer
 	systemctl enable paccache.timer
 }
 
@@ -185,15 +181,14 @@ function setup_firewall {
 	echo "Setting up firewall"
 	ufw enable
 	systemctl enable ufw
-	systemctl start ufw
 }
 
 function setup_dotfiles {
 	echo "Setting up dotfiles"
 	run_as_user git clone 'https://github.com/tronikelis/dotfiles.git' '~/dotfiles'
 
-	run_as_user mkdir -p ~/.config/tmux
-	run_as_user mkdir -p ~/.local/bin
+	run_as_user mkdir -p '~/.config/tmux'
+	run_as_user mkdir -p '~/.local/bin'
 	run_as_user '~/dotfiles/bin/sync'
 
 	run_as_user bat cache --build
@@ -222,7 +217,6 @@ modmap:
       CapsLock: Ctrl_L
 EOF
 
-	systemctl start xremap
 	systemctl enable xremap
 }
 
@@ -239,11 +233,15 @@ function setup_fonts {
 
 	curl -LO 'https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.zip'
 	unzip 'NerdFontsSymbolsOnly.zip'
-	run_as_user cp *.ttf '~/.local/share/fonts'
+	cp *.ttf "/home/$USERNAME/.local/share/fonts"
 
 	curl -LO 'https://download.jetbrains.com/fonts/JetBrainsMono-2.304.zip'
 	unzip "JetBrainsMono-2.304.zip"
-	run_as_user cp fonts/ttf/* '~/.local/share/fonts'
+	cp fonts/ttf/* "/home/$USERNAME/.local/share/fonts"
+
+	chown -R "$USERNAME":"$USERNAME" "/home/$USERNAME/.local/share/fonts"
+	chmod 755 "/home/$USERNAME/.local/share/fonts"
+	chmod 644 /home/$USERNAME/.local/share/fonts/*
 
 	run_as_user fc-cache -r
 }
@@ -312,6 +310,7 @@ EOF
 
 function setup_grub {
 	echo "Setting up grub"
+	pacman -S grub efibootmgr
 	grub-install --target=x86_64-efi --efi-directory="$BOOT_DIR" --bootloader-id=GRUB2
 	grub-mkconfig -o /boot/grub/grub.cfg
 }
@@ -320,6 +319,7 @@ function setup_time {
 	echo "Setting time"
 	ln -sf "/usr/share/zoneinfo/$ZONEINFO" /etc/localtime
 	hwclock --systohc
+	systemctl enable systemd-timesyncd
 }
 
 function setup_user {
@@ -334,18 +334,24 @@ function setup_fstrim {
 	systemctl enable fstrim.timer
 }
 
-setup_user
-setup_time
+function setup_login_manager {
+	echo "Setting up plasmalogin"
+	systemctl enable plasmalogin
+}
+
 setup_locale "$LOCALE"
 setup_locale "$EN_LOCALE"
 setup_locale_conf
 locale-gen
+setup_grub
+setup_packages
+setup_user
+setup_time
 setup_hostname
 setup_root_password
 setup_pacman_configs
-setup_packages
-setup_grub
 setup_fstrim
+setup_login_manager
 
 
 setup_gitconfig
@@ -353,12 +359,10 @@ setup_tmux
 setup_paccache
 setup_firewall
 setup_dotfiles
-setup_shell
 setup_xremap
 setup_ratemirrors
 setup_fonts
 setup_networkmanager
-setup_networkmanager_configs
 
 setup_docker
 
