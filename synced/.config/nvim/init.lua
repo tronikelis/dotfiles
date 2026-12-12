@@ -129,7 +129,7 @@ end
 -- spelling
 vim.opt.spelllang = "en_us"
 vim.opt.spelloptions = "camel"
-vim.opt.spell = false -- im using typos-lsp
+vim.opt.spell = false
 
 vim.opt.hlsearch = true
 vim.opt.incsearch = true
@@ -141,6 +141,22 @@ vim.opt.splitright = true
 
 vim.opt.diffopt:append("algorithm:histogram")
 vim.opt.exrc = true
+
+-- folding
+vim.opt.foldcolumn = "0"
+vim.opt.foldlevelstart = 99
+
+vim.opt.winborder = "rounded"
+vim.opt.chistory = 25
+vim.opt.lhistory = 25
+
+vim.opt.updatetime = 500
+
+vim.opt.wildmenu = true
+vim.opt.wildmode = "longest:full,full"
+vim.opt.completeopt = "menu,popup,fuzzy,longest"
+
+vim.opt.tagcase = "followscs"
 
 -- misc, no category really
 vim.keymap.set("x", "K", ":m '<-2<cr>gv=gv") -- has to be :m
@@ -249,8 +265,8 @@ do
     })
 end
 
--- per-project shadafile
-vim.opt.shadafile = (function()
+-- per project shadafile
+do
     local state = vim.fn.stdpath("state")
 
     local cwd = vim.fn.getcwd()
@@ -261,14 +277,8 @@ vim.opt.shadafile = (function()
     local file = vim.fs.joinpath(state, "project_shada", shadafile)
     vim.fn.mkdir(vim.fs.dirname(file), "p")
 
-    return file
-end)()
-
-vim.opt.wildmenu = true
-vim.opt.wildmode = "longest:full,full"
-vim.opt.completeopt = "menu,popup,fuzzy,longest"
-
-vim.opt.tagcase = "followscs"
+    vim.opt.shadafile = file
+end
 
 -- unset the default lsp tagfunc config
 vim.api.nvim_create_autocmd("LspAttach", {
@@ -293,11 +303,3 @@ vim.api.nvim_create_autocmd("TextYankPost", {
         end
     end,
 })
-
--- folding
-vim.opt.foldcolumn = "0"
-vim.opt.foldlevelstart = 99
-
-vim.opt.winborder = "rounded"
-vim.opt.chistory = 25
-vim.opt.lhistory = 25
