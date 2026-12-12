@@ -150,7 +150,7 @@ vim.opt.winborder = "rounded"
 vim.opt.chistory = 25
 vim.opt.lhistory = 25
 
-vim.opt.updatetime = 500
+vim.opt.updatetime = 700
 
 vim.opt.wildmenu = true
 vim.opt.wildmode = "longest:full,full"
