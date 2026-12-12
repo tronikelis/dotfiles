@@ -195,7 +195,7 @@ end, { range = true, bang = true })
 vim.api.nvim_create_autocmd("TextYankPost", {
     group = augroup,
     callback = function()
-        vim.highlight.on_yank({
+        vim.hl.hl_op({
             higroup = "IncSearch",
             timeout = 80,
         })
@@ -256,7 +256,7 @@ vim.opt.shadafile = (function()
     local cwd = vim.fn.getcwd()
     cwd = vim.fs.root(cwd, ".git") or cwd
 
-    local shadafile = vim.uri_encode(cwd, "rfc2396")
+    local shadafile = vim.fs.slug(cwd)
 
     local file = vim.fs.joinpath(state, "project_shada", shadafile)
     vim.fn.mkdir(vim.fs.dirname(file), "p")
