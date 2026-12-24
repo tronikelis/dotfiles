@@ -1,8 +1,5 @@
 require("xylene").setup({
     get_current_file_dir = function()
-        if vim.bo.filetype == "oil" then
-            return require("oil").get_current_dir()
-        end
         return vim.fn.expand("%:p")
     end,
     on_attach = function(renderer)
@@ -24,7 +21,7 @@ require("xylene").setup({
                 return
             end
 
-            require("oil").open(file.path)
+            vim.cmd.e(file.path)
         end)
     end,
 })

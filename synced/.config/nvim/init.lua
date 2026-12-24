@@ -51,7 +51,6 @@ vim.pack.add({
     "https://github.com/nvim-treesitter/nvim-treesitter-context",
     "https://github.com/scalameta/nvim-metals",
     "https://github.com/stevearc/conform.nvim",
-    "https://github.com/stevearc/oil.nvim",
     "https://github.com/tronikelis/blink-cmp-ctags",
     "https://github.com/tronikelis/caser.nvim",
     "https://github.com/tronikelis/conflict-marker.nvim",

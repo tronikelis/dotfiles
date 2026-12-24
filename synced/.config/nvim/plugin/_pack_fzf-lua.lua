@@ -1,7 +1,4 @@
 local function current_wd()
-    if vim.bo.filetype == "oil" then
-        return require("oil").get_current_dir()
-    end
     return vim.fn.expand("%:p:h")
 end
 
@@ -213,20 +210,20 @@ end)
 vim.keymap.set("n", "<leader>oo", function()
     require("fzf-lua").fzf_exec("fd -t d --color=never --hidden --exclude .git", {
         winopts = {
-            title = "Oil",
+            title = "Dir",
         },
         preview = "ls -LCp --color=always {}",
         actions = {
             default = function(item)
-                require("oil").open(item[1])
+                vim.cmd.e(item[1])
             end,
             ["ctrl-s"] = function(item)
                 vim.cmd("new")
-                require("oil").open(item[1])
+                vim.cmd.e(item[1])
             end,
             ["ctrl-v"] = function(item)
                 vim.cmd("vertical new")
-                require("oil").open(item[1])
+                vim.cmd.e(item[1])
             end,
         },
     })

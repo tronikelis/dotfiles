@@ -1,8 +1,5 @@
 local function get_cwd()
-    if vim.bo.filetype == "oil" then
-        return require("oil").get_current_dir()
-    end
-    if vim.bo.buftype ~= "" then
+    if vim.bo.buftype ~= "" and vim.bo.filetype ~= "directory" then
         return
     end
     return vim.fn.expand("%:p:h")

@@ -391,34 +391,28 @@ function cmp.lines()
 end
 
 function cmp.full_file()
-    local file = vim.fn.fnamemodify(vim.fn.expand("%:p"), ":~:.")
+    local file = vim.fn.expand("%:~:.")
 
-    if vim.bo.filetype == "oil" then
-        local dir = require("oil").get_current_dir()
-        if dir then
-            dir = escape(vim.fn.fnamemodify(dir, ":~:."))
-            return get_hl_pattern("Directory", " ") .. dir
+    if vim.bo.filetype == "directory" then
+        local dir = vim.fn.expand("%:~")
+        dir = (vim.fs.relpath(vim.fn.getcwd(-1, -1), dir) or dir)
+        if not vim.endswith(dir, "/") then
+            dir = dir .. "/"
         end
+        return get_hl_pattern("Directory", " ") .. escape(dir)
     end
 
-    local icon, hl = require("nvim-web-devicons").get_icon(vim.fs.basename(file))
-    if icon and hl then
-        file = get_hl_pattern(hl, icon .. " ") .. escape(file)
-    else
-        file = " " .. escape(file)
-    end
-    return file
+    local icon, hl = require("nvim-web-devicons").get_icon(vim.fs.basename(file), nil, { default = true })
+    return get_hl_pattern(hl, icon .. " ") .. escape(file)
 end
 
 function cmp.filetype()
     local filetype = vim.bo.filetype
     local icon, hl = require("nvim-web-devicons").get_icon_by_filetype(filetype)
     filetype = escape(filetype)
-
     if icon and hl then
         filetype = get_hl_pattern(hl, icon .. " ") .. filetype
     end
-
     return filetype
 end
 
