@@ -238,31 +238,17 @@ vim.api.nvim_create_autocmd("VimResized", {
 })
 
 -- filetype detect
-do
-    local function maybe_sh(_, bufnr)
-        local content = vim.api.nvim_buf_get_lines(bufnr, 0, 100, false)
-        for _, v in ipairs(content) do
-            if v:find("^export%s+[%w_]+=") then
-                return "sh"
-            end
-        end
-    end
-    vim.filetype.add({
-        filename = {
-            [".env"] = maybe_sh,
-        },
-        pattern = {
-            [".*/%.config/git/[^/]*%.config"] = "gitconfig",
-            [".*/%.env%.[^/]*"] = { maybe_sh, { priority = 10 } },
-        },
-        extension = {
-            avsc = "json",
-            avdl = "avro-idl",
-            sd = "sd",
-            yql = "yql",
-        },
-    })
-end
+vim.filetype.add({
+    pattern = {
+        [".*/%.config/git/[^/]*%.config"] = "gitconfig",
+    },
+    extension = {
+        avsc = "json",
+        avdl = "avro-idl",
+        sd = "sd",
+        yql = "yql",
+    },
+})
 
 -- per project shadafile
 do
