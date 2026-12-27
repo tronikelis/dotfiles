@@ -24,30 +24,37 @@ vim.api.nvim_set_decoration_provider(ns, {
         if vim.bo[buf].filetype ~= "directory" then
             return false
         end
+        vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
 
         if vim.bo[buf].modifiable then
-            vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
             return false
         end
     end,
     ---@return integer
     on_range = function(_, _, buf, row, _, end_row)
-        local name = vim.api.nvim_buf_get_lines(buf, row, end_row, true)[1]
-        if not name then
-            return end_row
+        ---@param name string
+        ---@param target_row integer
+        local function set_extmark(name, target_row)
+            ---@type string, string
+            local icon, hl = require("nvim-web-devicons").get_icon(name, nil, { default = true })
+            if name:match("/$") then
+                icon, hl = "", "Directory"
+            end
+
+            vim.api.nvim_buf_set_extmark(buf, ns, target_row, 0, {
+                id = target_row + 1,
+                virt_text = { { icon .. " ", hl }, { " " } },
+                virt_text_pos = "inline",
+            })
         end
 
-        ---@type string, string
-        local icon, hl = require("nvim-web-devicons").get_icon(name, nil, { default = true })
-        if name:match("/$") then
-            icon, hl = "", "Directory"
+        local i = -1
+        for _, name in ipairs(vim.api.nvim_buf_get_lines(buf, row, end_row, true)) do
+            i = i + 1
+            if name ~= "" then
+                set_extmark(name, row + i)
+            end
         end
-
-        vim.api.nvim_buf_set_extmark(buf, ns, row, 0, {
-            id = end_row,
-            virt_text = { { icon .. " ", hl }, { " " } },
-            virt_text_pos = "inline",
-        })
 
         return end_row
     end,
