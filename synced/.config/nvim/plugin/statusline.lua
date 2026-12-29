@@ -1,6 +1,6 @@
 ---@param buf integer
 ---@return boolean
-local function is_buf_valid_for_statusline(buf)
+local function is_normal_buf(buf)
     return vim.bo[buf].buftype == ""
 end
 
@@ -10,12 +10,7 @@ end
 local function cmp_autocmd(events, augroup, callback)
     vim.api.nvim_create_autocmd(events, {
         group = augroup,
-        callback = function(ev)
-            if not is_buf_valid_for_statusline(ev.buf) then
-                return
-            end
-            callback(ev)
-        end,
+        callback = callback,
     })
 end
 
@@ -58,32 +53,32 @@ end
 ---@class Statusline.LspStatusCmp
 ---@field augroup integer
 ---@field output string
+---@field kind string
 ---@field throttle_timer uv.uv_timer_t
 ---@field reset_timer uv.uv_timer_t
 local LspStatusCmp = {}
 
-function LspStatusCmp:new()
+function LspStatusCmp:new_global()
     ---@type Statusline.LspStatusCmp
     local instance = setmetatable({
         augroup = vim.api.nvim_create_augroup("lsp/statusline.lua/LspStatusCmp", {}),
         output = "",
         throttle_timer = require("utils").timer_keyed("LspStatusCmp.throttle_timer"),
         reset_timer = require("utils").timer_keyed("LspStatusCmp.reset_timer"),
+        kind = "",
     }, { __index = self })
 
     cmp_autocmd_init(instance)
 
     cmp_autocmd("LspProgress", instance.augroup, function(ev)
-        if vim.tbl_contains({ "end" }, ev.data.params.value.kind) then
-            instance:set("")
-            return
-        end
-        instance:set(vim.lsp.status())
+        instance.kind = ev.data.params.value.kind
+        instance:compute()
     end)
 
     local reset_ms = 1000 * 30
     instance.reset_timer:start(reset_ms, reset_ms, function()
-        instance:set("")
+        instance.kind = "end"
+        instance:compute()
     end)
 
     return instance
@@ -101,7 +96,13 @@ function LspStatusCmp:set(value)
     end
 end
 
-function LspStatusCmp:compute() end
+function LspStatusCmp:compute()
+    if self.kind == "end" then
+        self:set("")
+        return
+    end
+    self:set(vim.lsp.status())
+end
 
 function LspStatusCmp:get()
     return self.output or ""
@@ -112,7 +113,7 @@ end
 ---@field outputs table<integer, string?>
 local FormattersCmp = {}
 
-function FormattersCmp:new()
+function FormattersCmp:new_global()
     ---@type Statusline.FormattersCmp
     local instance = setmetatable({
         outputs = {},
@@ -196,7 +197,7 @@ end
 ---@field timer uv.uv_timer_t
 local GitStatusCmp = {}
 
-function GitStatusCmp:new()
+function GitStatusCmp:new_global()
     ---@type Statusline.GitStatusCmp
     local instance = setmetatable({
         augroup = vim.api.nvim_create_augroup("plugin/statusline.lua/GitStatusCmp", {}),
@@ -235,7 +236,7 @@ function GitStatusCmp.git_root(buf)
     end
 
     if
-        not is_buf_valid_for_statusline(buf)
+        not is_normal_buf(buf)
         or vim.api.nvim_buf_call(buf, function()
             return vim.fn.expand("%:p"):sub(1, 1) ~= "/"
         end)
@@ -306,9 +307,9 @@ function GitStatusCmp:get()
     return self.root_outputs[git_root] or ""
 end
 
-local git_status_cmp = GitStatusCmp:new()
-local formatters_cmp = FormattersCmp:new()
-local lsp_status_cmp = LspStatusCmp:new()
+local git_status_cmp = GitStatusCmp:new_global()
+local formatters_cmp = FormattersCmp:new_global()
+local lsp_status_cmp = LspStatusCmp:new_global()
 
 local cmp = {}
 
