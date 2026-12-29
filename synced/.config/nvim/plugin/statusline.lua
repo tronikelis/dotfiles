@@ -1,9 +1,3 @@
----@param buf integer
----@return boolean
-local function is_normal_buf(buf)
-    return vim.bo[buf].buftype == ""
-end
-
 ---@param events string[]|string
 ---@param augroup integer
 ---@param callback fun(ev: vim.api.keyset.create_autocmd.callback_args)
@@ -225,6 +219,14 @@ function GitStatusCmp:new_global()
 end
 
 ---@param buf integer
+function GitStatusCmp.is_valid_buf(buf)
+    return (vim.bo[buf].buftype == "" or vim.bo[buf].filetype == "directory")
+        and vim.api.nvim_buf_call(buf, function()
+            return vim.startswith(vim.fn.expand("%:p"), "/")
+        end)
+end
+
+---@param buf integer
 ---@return string?
 function GitStatusCmp.git_root(buf)
     local cached_root = vim.b[buf].git_root
@@ -235,12 +237,7 @@ function GitStatusCmp.git_root(buf)
         return cached_root
     end
 
-    if
-        not is_normal_buf(buf)
-        or vim.api.nvim_buf_call(buf, function()
-            return vim.fn.expand("%:p"):sub(1, 1) ~= "/"
-        end)
-    then
+    if not GitStatusCmp.is_valid_buf(buf) then
         return
     end
 
@@ -270,6 +267,8 @@ function GitStatusCmp:compute(win, buf)
         "bash",
         "-c",
         [[
+            export GIT_OPTIONAL_LOCKS=0
+            head="$(git rev-parse --abbrev-ref @)"
             if [ -e ~/.config/git/scripts/git-prompt.sh ]; then
                 source ~/.config/git/scripts/git-prompt.sh
                 GIT_PS1_SHOWDIRTYSTATE=1
@@ -277,10 +276,9 @@ function GitStatusCmp:compute(win, buf)
                 GIT_PS1_SHOWUNTRACKEDFILES=1
                 GIT_PS1_SHOWUPSTREAM="auto"
                 GIT_PS1_SHOWCONFLICTSTATE=yes
-                export GIT_OPTIONAL_LOCKS=0
-                echo "[$(__git_ps1 '%s' 2>/dev/null | awk '{print $2}')]"
+                echo "{$head}{[$(__git_ps1 '%s' 2>/dev/null | awk '{print $2}')]}"
             else
-                echo "n/a"
+                echo "{$head}{[n/a]}"
             fi
         ]],
     }, { cwd = git_root, text = true }, function(out)
@@ -299,12 +297,14 @@ function GitStatusCmp:set(git_root, value)
     end)
 end
 
+---@return string, string
 function GitStatusCmp:get()
     local git_root = GitStatusCmp.git_root(vim.api.nvim_get_current_buf())
     if not git_root then
-        return ""
+        return "", ""
     end
-    return self.root_outputs[git_root] or ""
+    local head, status = (self.root_outputs[git_root] or ""):match("{(.*)}{(.*)}")
+    return head or "", status or ""
 end
 
 local git_status_cmp = GitStatusCmp:new_global()
@@ -345,16 +345,19 @@ local function escape(v)
 end
 
 function cmp.git()
-    if not vim.b.gitsigns_status_dict then
+    local head, status = git_status_cmp:get()
+    if vim.b.gitsigns_status_dict then
+        head = vim.b.gitsigns_status_dict.head
+    end
+
+    if head == "" then
         return ""
     end
 
     local symbol = " "
+    local value = head .. status
 
-    local prompt = get_hl_pattern(
-        "Conditional",
-        symbol .. escape(vim.b.gitsigns_status_dict.head or "") .. escape(git_status_cmp:get())
-    )
+    local prompt = get_hl_pattern("Conditional", symbol .. escape(value))
     return prompt .. " "
 end
 

@@ -254,7 +254,7 @@ vim.filetype.add({
 do
     local state = vim.fn.stdpath("state")
 
-    local cwd = vim.fn.getcwd()
+    local cwd = vim.fn.getcwd(-1, -1)
     cwd = vim.fs.root(cwd, ".git") or cwd
 
     local shadafile = vim.fs.slug(cwd)

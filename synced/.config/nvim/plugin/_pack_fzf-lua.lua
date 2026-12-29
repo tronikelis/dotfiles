@@ -58,7 +58,7 @@ local function action_motion_edit(_, opts)
 end
 
 local function cwd_child()
-    local cwd = vim.fn.getcwd()
+    local cwd = vim.fn.getcwd(-1, -1)
     local wd = current_wd()
 
     while wd ~= cwd and vim.fs.dirname(wd) ~= cwd do
@@ -89,6 +89,7 @@ require("fzf-lua").setup({
 
     defaults = {
         trim_entry = true,
+        cwd = vim.fn.getcwd(-1, -1), -- TODO: this does not react to later global wd changes
     },
 
     oldfiles = {

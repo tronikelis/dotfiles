@@ -59,7 +59,7 @@ end
 ---@type vim.lsp.Config
 return {
     on_init = function(client)
-        local project_path = vim.fn.getcwd()
+        local project_path = vim.fn.getcwd(-1, -1)
         if client.workspace_folders and #client.workspace_folders > 0 then
             project_path = client.workspace_folders[1].name
         end
