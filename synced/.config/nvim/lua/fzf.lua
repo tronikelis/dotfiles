@@ -403,6 +403,20 @@ function M.lsp_typedefs(opts)
 end
 
 ---@param opts Fzf.Opts?
+function M.lsp_implementation(opts)
+    opts = opts or {}
+
+    vim.lsp.buf.implementation({
+        on_list = lsp_on_list_fzf_run(
+            vim.tbl_extend("force", {
+                title = "Lsp Implementations",
+            }, opts),
+            true
+        ),
+    })
+end
+
+---@param opts Fzf.Opts?
 function M.lsp_references(opts)
     opts = opts or {}
 
