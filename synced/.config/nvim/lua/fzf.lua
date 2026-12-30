@@ -28,7 +28,7 @@ end
 ---@param opts Fzf.Opts
 ---@return boolean?
 function M.action_open_file(output, opts)
-    if opts.cwd then
+    if opts.cwd and vim.fn.isabsolutepath(output) == 0 then
         output = vim.fs.joinpath(opts.cwd, output)
     end
     if vim.uv.fs_stat(output) then
@@ -202,8 +202,15 @@ function M.run(args, stdin, on_stdout, opts)
         table.insert(args_escaped, vim.fn.shellescape(v))
     end
 
+    local exited = false
     local function on_exit()
-        vim.api.nvim_win_close(winid, true)
+        if exited then
+            return
+        end
+        exited = true
+        if vim.api.nvim_win_is_valid(winid) then
+            vim.api.nvim_win_close(winid, true)
+        end
         local output = get_output()
         if output ~= "" then
             on_stdout(output, opts)
@@ -235,6 +242,15 @@ function M.run(args, stdin, on_stdout, opts)
         }
     )
     vim.cmd("startinsert")
+
+    vim.api.nvim_create_autocmd("WinLeave", {
+        callback = function(ev)
+            if ev.win == winid then
+                on_exit()
+                return true
+            end
+        end,
+    })
 
     return job
 end
