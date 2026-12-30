@@ -26,10 +26,6 @@
       "rev": "016802de402556da54c36bd7359b441266b01cdd",
       "src": "https://github.com/stevearc/conform.nvim"
     },
-    "fzf-lua": {
-      "rev": "8671012a7b2a1648595952c655039d51fb301c14",
-      "src": "https://github.com/ibhagwan/fzf-lua"
-    },
     "gitdive.nvim": {
       "rev": "3e37e8c7ee965878ac333ef070d7e66eef6efb01",
       "src": "https://github.com/tronikelis/gitdive.nvim"

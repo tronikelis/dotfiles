@@ -1,0 +1,511 @@
+local M = {}
+
+local hl_normal = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
+
+local DEFAULT_ARGS = {
+    "--preview-window=right,<50(down)",
+    string.format("--color=bg:#%x", hl_normal.bg),
+    "--bind",
+    "ctrl-q:become:echo quickfix {*f}",
+}
+
+local FILE_SEPARATOR = "·"
+
+---@param name string
+local function rm_if_exists(name)
+    if vim.uv.fs_stat(name) then
+        vim.fs.rm(name)
+    end
+end
+
+---@param str string
+---@param color integer
+local function ansi_color(str, color)
+    return string.format("\x1b[%dm%s\x1b[0m", color, str)
+end
+
+---@param output string
+---@param opts Fzf.Opts
+---@return boolean?
+function M.action_open_file(output, opts)
+    if opts.cwd then
+        output = vim.fs.joinpath(opts.cwd, output)
+    end
+    if vim.uv.fs_stat(output) then
+        vim.cmd.e(output)
+        return true
+    end
+end
+
+---@param output string
+---@param qf_maker fun(line: string):table?
+---@return boolean?
+local function action_open_quickfix(output, qf_maker)
+    if not vim.startswith(output, "quickfix") then
+        return
+    end
+    local filename = output:match("^quickfix (.*)$")
+    if not filename then
+        return
+    end
+
+    local items = {}
+    for line in io.lines(filename) do
+        local item = qf_maker(line)
+        if not item then
+            return
+        end
+        table.insert(items, item)
+    end
+    vim.fn.setqflist({}, " ", {
+        items = items,
+    })
+    vim.cmd("cfirst")
+    rm_if_exists(filename)
+
+    return true
+end
+
+---@param output string
+---@param separator string
+---@return string?,integer?,integer?,string?
+local function parse_fileloc(output, separator)
+    local file, line, col, rest =
+        output:match(string.format("^(.-)%s(.-)%s(.-)%s(.*)$", separator, separator, separator))
+    return file, tonumber(line), tonumber(col), rest
+end
+
+---@return fun(line: string):table?
+local function qf_maker_file()
+    return function(line)
+        return {
+            filename = line,
+            lnum = 1,
+            col = 1,
+        }
+    end
+end
+
+---@param separator string
+---@return fun(line: string):table?
+local function qf_maker_fileloc(separator)
+    return function(line)
+        local file, lnum, col, rest = parse_fileloc(line, separator)
+        if file and lnum and col then
+            return {
+                filename = file,
+                lnum = lnum,
+                col = col,
+                text = rest,
+            }
+        end
+    end
+end
+
+---@param output string
+---@param separator string
+---@param opts Fzf.Opts
+---@return boolean?
+local function action_open_fileloc(output, separator, opts)
+    local file, line, col = parse_fileloc(output, separator)
+    if file and line and col then
+        if M.action_open_file(file, opts) then
+            vim.api.nvim_win_set_cursor(0, { line, col - 1 })
+            return true
+        end
+    end
+end
+
+---@param separator string
+local function args_bat_fileloc_preview(separator)
+    return {
+        "--delimiter",
+        separator,
+        "--preview-window",
+        "+{2}/2",
+        "--preview",
+        "bat --style=full --color=always --highlight-line {2} {1}",
+    }
+end
+
+---@class Fzf.Opts
+---@field title string?
+---@field cwd string?
+---@field query string?
+
+---@param args string[]
+---@param stdin (string[]|string)?
+---@param on_stdout fun(data: string, opts: Fzf.Opts)
+---@param opts Fzf.Opts?
+---@return integer
+function M.run(args, stdin, on_stdout, opts)
+    opts = opts or {}
+
+    local gcwd = vim.fn.getcwd(-1, -1)
+    opts.cwd = opts.cwd or gcwd
+    opts.cwd = vim.fs.abspath(opts.cwd)
+
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[buf].bufhidden = "wipe"
+
+    local width = math.min(160, vim.o.columns - 10)
+    local height = math.min(35, vim.o.lines - 10)
+    local winid = vim.api.nvim_open_win(buf, true, {
+        relative = "editor",
+        width = width,
+        height = height,
+        row = math.min(5, vim.o.lines),
+        col = math.floor((vim.o.columns - width) / 2),
+        border = "rounded",
+        title = opts.title,
+        style = "minimal",
+    })
+
+    local stdin_redirect_filename = os.tmpname()
+    local output_filename = os.tmpname()
+
+    local function get_output()
+        local output = ""
+        if vim.uv.fs_stat(output_filename) then
+            output = vim.trim(vim.fn.readblob(output_filename))
+        end
+        rm_if_exists(output_filename)
+        rm_if_exists(stdin_redirect_filename)
+        return output
+    end
+
+    local args_fin = {}
+    vim.list_extend(args_fin, DEFAULT_ARGS)
+
+    local header
+    if opts.cwd ~= gcwd then
+        header = string.format("cwd: %s", vim.fs.relpath(gcwd, opts.cwd) or opts.cwd)
+    end
+    if header then
+        vim.list_extend(args_fin, {
+            "--header",
+            header,
+        })
+    end
+
+    if opts.query then
+        vim.list_extend(args_fin, {
+            "--query",
+            opts.query,
+        })
+    end
+
+    vim.list_extend(args_fin, args)
+
+    local args_escaped = {}
+    for _, v in ipairs(args_fin) do
+        table.insert(args_escaped, vim.fn.shellescape(v))
+    end
+
+    local function on_exit()
+        vim.api.nvim_win_close(winid, true)
+        local output = get_output()
+        if output ~= "" then
+            on_stdout(output, opts)
+        end
+    end
+
+    local stdin_input = ""
+    local stdin_redirect = ""
+    if type(stdin) == "table" then
+        vim.fn.writefile(stdin, stdin_redirect_filename, "b")
+        stdin_redirect = string.format("<%s", vim.fn.shellescape(stdin_redirect_filename))
+    elseif type(stdin) == "string" then
+        stdin_input = string.format("%s |", stdin)
+    end
+
+    local job = vim.fn.jobstart(
+        string.format(
+            "%sfzf %s >%s %s",
+            stdin_input,
+            table.concat(args_escaped, " "),
+            vim.fn.shellescape(output_filename),
+            stdin_redirect
+        ),
+        {
+            term = true,
+            on_exit = on_exit,
+            stdin = "null",
+            cwd = opts.cwd,
+        }
+    )
+    vim.cmd("startinsert")
+
+    return job
+end
+
+---@param qf table
+---@param separator string
+---@param trim boolean
+---@param opts Fzf.Opts?
+local function fzf_run_qf(qf, separator, trim, opts)
+    local cwd = vim.fn.getcwd(-1, -1)
+    local items = {}
+    for _, v in ipairs(qf.items) do
+        local filename = v.filename
+        if not filename then
+            filename = vim.api.nvim_buf_get_name(v.bufnr)
+        end
+        filename = vim.fs.relpath(cwd, filename) or filename
+        if trim then
+            v.text = vim.trim(v.text)
+        end
+        table.insert(
+            items,
+            ansi_color(filename, 35)
+                .. separator
+                .. ansi_color(tostring(v.lnum), 32)
+                .. separator
+                .. v.col
+                .. separator
+                .. v.text
+        )
+    end
+
+    local args = {
+        "--ansi",
+    }
+    vim.list_extend(args, args_bat_fileloc_preview(separator))
+
+    M.run(args, items, function(output, fin_opts)
+        if action_open_quickfix(output, qf_maker_fileloc(separator)) then
+            return
+        end
+        action_open_fileloc(output, separator, fin_opts)
+    end, opts)
+end
+
+---@param opts Fzf.Opts
+---@param trim boolean
+local function lsp_on_list_fzf_run(opts, trim)
+    return function(what)
+        if #what.items == 1 then
+            vim.fn.setloclist(0, {}, " ", what)
+            pcall(function()
+                vim.cmd("lfirst | lolder")
+            end)
+            return
+        end
+        fzf_run_qf(what, FILE_SEPARATOR, trim, opts)
+    end
+end
+
+---@param opts Fzf.Opts?
+function M.qf(opts)
+    opts = opts or {}
+
+    local separator = FILE_SEPARATOR
+    local qf = vim.fn.getqflist({ items = 1, title = 1 })
+    fzf_run_qf(
+        qf,
+        separator,
+        true,
+        vim.tbl_extend("force", {
+            title = string.format("Qf:%s", qf.title),
+        }, opts)
+    )
+end
+
+---@param opts Fzf.Opts?
+function M.files(opts)
+    opts = opts or {}
+
+    M.run(
+        {
+            "--preview",
+            "bat --color always {}",
+        },
+        "rg --files --hidden",
+        function(output, fin_opts)
+            if action_open_quickfix(output, qf_maker_file()) then
+                return
+            end
+            M.action_open_file(output, fin_opts)
+        end,
+        vim.tbl_extend("force", { title = "Files" }, opts)
+    )
+end
+
+---@param opts Fzf.Opts?
+function M.live_grep(opts)
+    opts = opts or {}
+
+    local separator = FILE_SEPARATOR
+
+    local reload =
+        string.format("reload:rg --field-match-separator=%s --trim --column --color=always {q} 2>&1", separator)
+
+    local args = {
+        "--disabled",
+        "--ansi",
+        "--bind",
+        string.format("start:%s", reload),
+        "--bind",
+        string.format("change:%s", reload),
+    }
+    vim.list_extend(args, args_bat_fileloc_preview(separator))
+
+    M.run(args, nil, function(output, fin_opts)
+        if action_open_quickfix(output, qf_maker_fileloc(separator)) then
+            return
+        end
+        action_open_fileloc(output, separator, fin_opts)
+    end, vim.tbl_extend("force", { title = "Grep" }, opts))
+end
+
+---@param opts Fzf.Opts?
+function M.lsp_definitions(opts)
+    opts = opts or {}
+
+    vim.lsp.buf.definition({
+        on_list = lsp_on_list_fzf_run(
+            vim.tbl_extend("force", {
+                title = "Lsp Definitions",
+            }, opts),
+            true
+        ),
+    })
+end
+
+---@param opts Fzf.Opts?
+function M.lsp_typedefs(opts)
+    opts = opts or {}
+
+    vim.lsp.buf.type_definition({
+        on_list = lsp_on_list_fzf_run(
+            vim.tbl_extend("force", {
+                title = "Lsp Type Definitions",
+            }, opts),
+            true
+        ),
+    })
+end
+
+---@param opts Fzf.Opts?
+function M.lsp_references(opts)
+    opts = opts or {}
+
+    vim.lsp.buf.references(nil, {
+        on_list = lsp_on_list_fzf_run(vim.tbl_extend("force", { title = "Lsp References" }, opts), true),
+    })
+end
+
+---@param opts Fzf.Opts?
+function M.lsp_document_symbol(opts)
+    opts = opts or {}
+
+    vim.lsp.buf.document_symbol({
+        on_list = lsp_on_list_fzf_run(vim.tbl_extend("force", { title = "Lsp Document Symbols" }, opts), false),
+    })
+end
+
+---@param opts Fzf.Opts?
+function M.grep_project(opts)
+    opts = opts or {}
+
+    local separator = FILE_SEPARATOR
+
+    local args = {
+        "--ansi",
+    }
+    vim.list_extend(args, args_bat_fileloc_preview(separator))
+
+    M.run(
+        args,
+        string.format(
+            "rg --color=always --field-match-separator=%s --trim --hidden --column ''",
+            vim.fn.shellescape(separator)
+        ),
+        function(output, fin_opts)
+            if action_open_quickfix(output, qf_maker_fileloc(separator)) then
+                return
+            end
+            action_open_fileloc(output, separator, fin_opts)
+        end,
+        vim.tbl_extend("force", { title = "Grep Project" }, opts)
+    )
+end
+
+---@param opts Fzf.Opts?
+function M.oldfiles(opts)
+    opts = opts or {}
+
+    local cwd = vim.fn.getcwd(-1, -1)
+    local oldfiles = {}
+    for _, v in ipairs(vim.v.oldfiles) do
+        local relpath = vim.fs.relpath(cwd, v)
+        if relpath then
+            table.insert(oldfiles, relpath)
+        end
+    end
+
+    M.run(
+        {
+            "--preview",
+            "bat --color always {}",
+        },
+        oldfiles,
+        function(output, fin_opts)
+            if action_open_quickfix(output, qf_maker_file()) then
+                return
+            end
+            M.action_open_file(output, fin_opts)
+        end,
+        vim.tbl_extend("force", {
+            title = "Oldfiles",
+        }, opts)
+    )
+end
+
+---@param opts Fzf.Opts?
+function M.buffers(opts)
+    opts = opts or {}
+
+    local cwd = vim.fn.getcwd(-1, -1)
+    local bufnrs = vim.api.nvim_list_bufs()
+
+    local items = {}
+    for _, v in ipairs(bufnrs) do
+        local info = vim.fn.getbufinfo(v)[1]
+        local name = vim.api.nvim_buf_get_name(v)
+        name = vim.fs.relpath(cwd, name) or name
+        table.insert(items, {
+            lastused = info.lastused,
+            name = name,
+            nr = v,
+        })
+    end
+    vim.list.unique(items, "name")
+    table.sort(items, function(a, b)
+        return a.lastused > b.lastused
+    end)
+
+    local stdin = {}
+    for _, v in ipairs(items) do
+        table.insert(stdin, v.name)
+    end
+
+    M.run(
+        {
+            "--preview",
+            "bat --color always {}",
+        },
+        stdin,
+        function(output, fin_opts)
+            if action_open_quickfix(output, qf_maker_file()) then
+                return
+            end
+            M.action_open_file(output, fin_opts)
+        end,
+        vim.tbl_extend("force", {
+            title = "Buffers",
+        }, opts)
+    )
+end
+
+return M
