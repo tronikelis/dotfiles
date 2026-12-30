@@ -50,11 +50,11 @@ vim.api.nvim_create_autocmd("FileType", {
 
 vim.lsp.document_color.enable(false)
 
-vim.keymap.set("n", "<leader>td", function()
+vim.keymap.set("n", "<leader>dt", function()
     local buf = vim.api.nvim_get_current_buf()
     local win = vim.api.nvim_get_current_win()
 
-    local timer = require("utils").timer_keyed("<leader>td")
+    local timer = require("utils").timer_keyed("<leader>dt")
 
     local function show()
         timer:stop()

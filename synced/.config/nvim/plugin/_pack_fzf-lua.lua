@@ -196,7 +196,7 @@ vim.keymap.set("n", "<leader>dC", function()
     require("fzf-lua").diagnostics_workspace()
 end)
 
-vim.keymap.set("n", "<leader>dt", function()
+vim.keymap.set("n", "<leader>ts", function()
     require("fzf-lua").treesitter()
 end)
 

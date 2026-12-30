@@ -24,9 +24,9 @@ vim.api.nvim_set_decoration_provider(ns, {
         if vim.bo[buf].filetype ~= "directory" then
             return false
         end
-        vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
 
         if vim.bo[buf].modifiable then
+            vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
             return false
         end
     end,
