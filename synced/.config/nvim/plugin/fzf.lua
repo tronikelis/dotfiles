@@ -83,6 +83,10 @@ vim.keymap.set("n", "<leader>b", function()
     require("fzf").buffers()
 end)
 
+vim.api.nvim_create_user_command("LiveGrep", function(ev)
+    require("fzf").live_grep(nil, ev.fargs)
+end, { nargs = "*" })
+
 ---@param file string
 ---@param fargs_joined string
 ---@param cwd string?

@@ -141,6 +141,7 @@ end
 ---@field title string?
 ---@field cwd string?
 ---@field query string?
+---@field header string?
 
 ---@param args string[]
 ---@param stdin (string[]|string)?
@@ -186,14 +187,17 @@ function M.run(args, stdin, on_stdout, opts)
     local args_fin = {}
     vim.list_extend(args_fin, DEFAULT_ARGS)
 
-    local header
+    local header = {}
     if opts.cwd ~= gcwd then
-        header = string.format("cwd: %s", vim.fs.relpath(gcwd, opts.cwd) or opts.cwd)
+        table.insert(header, string.format("cwd: %s", vim.fs.relpath(gcwd, opts.cwd) or opts.cwd))
     end
-    if header then
+    if opts.header then
+        table.insert(header, opts.header)
+    end
+    if #header ~= 0 then
         vim.list_extend(args_fin, {
             "--header",
-            header,
+            table.concat(header, ", "),
         })
     end
 
@@ -359,13 +363,28 @@ function M.files(opts)
 end
 
 ---@param opts Fzf.Opts?
-function M.live_grep(opts)
+---@param rg_args string[]?
+function M.live_grep(opts, rg_args)
     opts = opts or {}
+    rg_args = rg_args or {}
+
+    local header
+    if #rg_args ~= 0 then
+        header = string.format("args: %s", table.concat(rg_args, " "))
+    end
+
+    local rg_args_escaped = {}
+    for _, v in ipairs(rg_args) do
+        table.insert(rg_args_escaped, vim.fn.shellescape(v))
+    end
 
     local separator = FILE_SEPARATOR
 
-    local reload =
-        string.format("reload:rg --field-match-separator=%s --trim --column --color=always {q} 2>&1", separator)
+    local reload = string.format(
+        "reload:rg --field-match-separator=%s --trim --column --color=always %s {q} 2>&1",
+        separator,
+        table.concat(rg_args_escaped, " ")
+    )
 
     local args = {
         "--disabled",
@@ -382,7 +401,7 @@ function M.live_grep(opts)
             return
         end
         action_open_fileloc(output, separator, fin_opts)
-    end, vim.tbl_extend("force", { title = "Grep" }, opts))
+    end, vim.tbl_extend("force", { header = header, title = "Grep" }, opts))
 end
 
 ---@param opts Fzf.Opts?
