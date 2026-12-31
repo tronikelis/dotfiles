@@ -6,7 +6,7 @@ local DEFAULT_ARGS = {
     "--preview-window=right,<50(down)",
     string.format("--color=bg:#%x", hl_normal.bg),
     "--bind",
-    "ctrl-q:become:echo quickfix {*f}",
+    "ctrl-q:become:echo \x1bquickfix {*f}",
 }
 
 local FILE_SEPARATOR = "·"
@@ -24,27 +24,33 @@ local function ansi_color(str, color)
     return string.format("\x1b[%dm%s\x1b[0m", color, str)
 end
 
----@param output string
+---@param path string
+---@param cwd string?
+---@return string
+local function path_make_cwd(path, cwd)
+    if cwd and vim.fn.isabsolutepath(path) == 0 then
+        return vim.fs.joinpath(cwd, path)
+    end
+    return path
+end
+
+---@param filename string
 ---@param opts Fzf.Opts
 ---@return boolean?
-function M.action_open_file(output, opts)
-    if opts.cwd and vim.fn.isabsolutepath(output) == 0 then
-        output = vim.fs.joinpath(opts.cwd, output)
-    end
-    if vim.uv.fs_stat(output) then
-        vim.cmd.e(output)
+function M.action_open_file(filename, opts)
+    filename = path_make_cwd(filename, opts.cwd)
+    if vim.uv.fs_stat(filename) then
+        vim.cmd.e(filename)
         return true
     end
 end
 
 ---@param output string
 ---@param qf_maker fun(line: string):table?
+---@param opts Fzf.Opts
 ---@return boolean?
-local function action_open_quickfix(output, qf_maker)
-    if not vim.startswith(output, "quickfix") then
-        return
-    end
-    local filename = output:match("^quickfix (.*)$")
+local function action_quickfix(output, qf_maker, opts)
+    local filename = output:match("^\x1bquickfix (.*)$")
     if not filename then
         return
     end
@@ -54,6 +60,9 @@ local function action_open_quickfix(output, qf_maker)
         local item = qf_maker(line)
         if not item then
             return
+        end
+        if item.filename then
+            item.filename = path_make_cwd(item.filename, opts.cwd)
         end
         table.insert(items, item)
     end
@@ -289,7 +298,7 @@ local function fzf_run_qf(qf, separator, trim, opts)
     vim.list_extend(args, args_bat_fileloc_preview(separator))
 
     M.run(args, items, function(output, fin_opts)
-        if action_open_quickfix(output, qf_maker_fileloc(separator)) then
+        if action_quickfix(output, qf_maker_fileloc(separator), fin_opts) then
             return
         end
         action_open_fileloc(output, separator, fin_opts)
@@ -338,7 +347,7 @@ function M.files(opts)
         },
         "rg --files --hidden",
         function(output, fin_opts)
-            if action_open_quickfix(output, qf_maker_file()) then
+            if action_quickfix(output, qf_maker_file(), fin_opts) then
                 return
             end
             M.action_open_file(output, fin_opts)
@@ -367,7 +376,7 @@ function M.live_grep(opts)
     vim.list_extend(args, args_bat_fileloc_preview(separator))
 
     M.run(args, nil, function(output, fin_opts)
-        if action_open_quickfix(output, qf_maker_fileloc(separator)) then
+        if action_quickfix(output, qf_maker_fileloc(separator), fin_opts) then
             return
         end
         action_open_fileloc(output, separator, fin_opts)
@@ -452,7 +461,7 @@ function M.grep_project(opts)
             vim.fn.shellescape(separator)
         ),
         function(output, fin_opts)
-            if action_open_quickfix(output, qf_maker_fileloc(separator)) then
+            if action_quickfix(output, qf_maker_fileloc(separator), fin_opts) then
                 return
             end
             action_open_fileloc(output, separator, fin_opts)
@@ -481,7 +490,7 @@ function M.oldfiles(opts)
         },
         oldfiles,
         function(output, fin_opts)
-            if action_open_quickfix(output, qf_maker_file()) then
+            if action_quickfix(output, qf_maker_file(), fin_opts) then
                 return
             end
             M.action_open_file(output, fin_opts)
@@ -517,23 +526,68 @@ function M.buffers(opts)
 
     local stdin = {}
     for _, v in ipairs(items) do
-        table.insert(stdin, v.name)
+        table.insert(stdin, ansi_color(tostring(v.nr), 32) .. FILE_SEPARATOR .. v.name)
+    end
+
+    ---@param output string
+    ---@return integer?,string?
+    local function parse_output(output)
+        local nr, name = output:match(string.format("^(.-)%s(.-)$", FILE_SEPARATOR))
+        if not nr or not name then
+            return
+        end
+        local nr_number = tonumber(nr)
+        if not nr_number then
+            return
+        end
+        return nr, name
+    end
+
+    ---@param line string
+    ---@return table?
+    local function qf_maker(line)
+        local nr, name = parse_output(line)
+        if not nr or not name then
+            return
+        end
+        local nr_number = tonumber(nr)
+        if not nr_number then
+            return
+        end
+        if not vim.uv.fs_stat(name) then
+            name = nil
+        end
+
+        return {
+            bufnr = tonumber(nr),
+            filename = name,
+            lnum = 1,
+            col = 1,
+        }
     end
 
     M.run(
         {
+            "--ansi",
             "--preview",
-            "bat --color always {}",
+            "bat --color always {2}",
+            "--delimiter",
+            FILE_SEPARATOR,
         },
         stdin,
         function(output, fin_opts)
-            if action_open_quickfix(output, qf_maker_file()) then
+            if action_quickfix(output, qf_maker, fin_opts) then
                 return
             end
-            M.action_open_file(output, fin_opts)
+            local _, name = parse_output(output)
+            if name then
+                M.action_open_file(name, fin_opts)
+                return
+            end
         end,
         vim.tbl_extend("force", {
             title = "Buffers",
+            cwd = cwd,
         }, opts)
     )
 end
