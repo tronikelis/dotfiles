@@ -133,7 +133,7 @@ local function args_bat_fileloc_preview(separator)
         "--preview-window",
         "+{2}/2",
         "--preview",
-        "bat --style=full --color=always --highlight-line {2} {1}",
+        "bat --style=plain --color=always --highlight-line {2} {1}",
     }
 end
 
@@ -345,7 +345,7 @@ function M.files(opts)
     M.run(
         {
             "--preview",
-            "bat --color always {}",
+            "bat --style=plain --color always {}",
         },
         "rg --files --hidden",
         function(output, fin_opts)
@@ -488,7 +488,7 @@ function M.oldfiles(opts)
     M.run(
         {
             "--preview",
-            "bat --color always {}",
+            "bat --style=plain --color always {}",
         },
         oldfiles,
         function(output, fin_opts)
@@ -573,7 +573,7 @@ function M.buffers(opts)
         {
             "--ansi",
             "--preview",
-            "bat --color always {2}",
+            "bat --style=plain --color always {2}",
             "--delimiter",
             FILE_SEPARATOR,
         },
