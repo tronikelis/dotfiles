@@ -1,6 +1,6 @@
 #!/bin/bash
 
-fzf_preview="ls -LCp --color=always \"\$(echo {} | fextr 2 0)\""
+fzf_preview="ls -LCF --color=always \"\$(echo {} | fextr 2 0)\""
 
 export _ZO_FZF_OPTS="$FZF_DEFAULT_OPTS --preview-window down,5 --preview \"$fzf_preview\" --no-sort --layout=reverse --tmux 70%,50%"
 

@@ -11,6 +11,15 @@ local DEFAULT_ARGS = {
 
 local FILE_SEPARATOR = "·"
 
+---@param fzfexpr string
+local function get_file_preview(fzfexpr)
+    return string.format(
+        "bat --style=plain --color=always %s 2>/dev/null || ls -LCF --color=always %s",
+        fzfexpr,
+        fzfexpr
+    )
+end
+
 ---@param name string
 local function rm_if_exists(name)
     if vim.uv.fs_stat(name) then
@@ -346,20 +355,12 @@ end
 function M.files(opts)
     opts = opts or {}
 
-    M.run(
-        {
-            "--preview",
-            "bat --style=plain --color always {}",
-        },
-        "rg --files --hidden",
-        function(output, fin_opts)
-            if action_quickfix(output, qf_maker_file(), fin_opts) then
-                return
-            end
-            M.action_open_file(output, fin_opts)
-        end,
-        vim.tbl_extend("force", { title = "Files" }, opts)
-    )
+    M.run({ "--preview", get_file_preview("{}") }, "rg --files --hidden", function(output, fin_opts)
+        if action_quickfix(output, qf_maker_file(), fin_opts) then
+            return
+        end
+        M.action_open_file(output, fin_opts)
+    end, vim.tbl_extend("force", { title = "Files" }, opts))
 end
 
 ---@param opts Fzf.Opts?
@@ -505,10 +506,7 @@ function M.oldfiles(opts)
     end
 
     M.run(
-        {
-            "--preview",
-            "bat --style=plain --color always {}",
-        },
+        { "--preview", get_file_preview("{}") },
         oldfiles,
         function(output, fin_opts)
             if action_quickfix(output, qf_maker_file(), fin_opts) then
@@ -592,7 +590,7 @@ function M.buffers(opts)
         {
             "--ansi",
             "--preview",
-            "bat --style=plain --color always {2}",
+            get_file_preview("{2}"),
             "--delimiter",
             FILE_SEPARATOR,
         },
