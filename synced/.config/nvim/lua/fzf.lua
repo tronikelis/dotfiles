@@ -3,7 +3,8 @@ local M = {}
 local hl_normal = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
 
 local DEFAULT_ARGS = {
-    "--preview-window=right,<50(down)",
+    "--preview-window",
+    "right,<60(down)",
     string.format("--color=bg:#%x", hl_normal.bg),
     "--bind",
     "ctrl-q:become:echo \x1bquickfix {*f}",
@@ -140,7 +141,7 @@ local function args_bat_fileloc_preview(separator)
         "--delimiter",
         separator,
         "--preview-window",
-        "+{2}/2",
+        "+{2}/2,<60(down)",
         "--preview",
         "bat --style=plain --color=always --highlight-line {2} {1}",
     }
