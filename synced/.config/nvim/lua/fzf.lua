@@ -270,6 +270,8 @@ end
 ---@param opts Fzf.Opts?
 local function fzf_run_qf(qf, separator, trim, opts)
     local cwd = vim.fn.getcwd(-1, -1)
+    opts.cwd = cwd
+
     local items = {}
     for _, v in ipairs(qf.items) do
         local filename = v.filename
@@ -497,6 +499,7 @@ function M.oldfiles(opts)
         end,
         vim.tbl_extend("force", {
             title = "Oldfiles",
+            cwd = cwd,
         }, opts)
     )
 end
