@@ -349,6 +349,7 @@ function cmp.git()
     if vim.b.gitsigns_status_dict then
         head = vim.b.gitsigns_status_dict.head
     end
+    head = head or ""
 
     if head == "" then
         return ""
