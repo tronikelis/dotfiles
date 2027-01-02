@@ -382,11 +382,38 @@ function M.live_grep(opts, rg_args)
 
     local separator = FILE_SEPARATOR
 
-    local reload = string.format(
-        "reload:rg --field-match-separator=%s --trim --column --color=always %s {q} 2>&1",
+    local rg_command = string.format(
+        "rg 2>&1 --field-match-separator=%s --trim --column --color=always %s --",
         separator,
         table.concat(rg_args_escaped, " ")
     )
+
+    local reload = string.format("reload:%s {q}", rg_command)
+
+    ---@param output string
+    ---@param fin_opts Fzf.Opts
+    local function action_default(output, fin_opts)
+        if action_quickfix(output, qf_maker_fileloc(separator), fin_opts) then
+            return
+        end
+        action_open_fileloc(output, separator, fin_opts)
+    end
+
+    ---@param query string
+    ---@param fuzzy_opts Fzf.Opts
+    local function run_fuzzy(query, fuzzy_opts)
+        local args = {
+            "--ansi",
+        }
+        vim.list_extend(args, args_bat_fileloc_preview(separator))
+
+        local stdin = string.format("%s %s", rg_command, vim.fn.shellescape(query))
+        fuzzy_opts = vim.tbl_extend("force", fuzzy_opts, {
+            title = string.format("Grepped: %s", query),
+        })
+
+        M.run(args, stdin, action_default, fuzzy_opts)
+    end
 
     local args = {
         "--disabled",
@@ -395,15 +422,19 @@ function M.live_grep(opts, rg_args)
         string.format("start:%s", reload),
         "--bind",
         string.format("change:%s", reload),
+        "--bind",
+        "ctrl-f:become:echo \x1bfuzzy {q}",
     }
     vim.list_extend(args, args_bat_fileloc_preview(separator))
 
     M.run(args, nil, function(output, fin_opts)
-        if action_quickfix(output, qf_maker_fileloc(separator), fin_opts) then
+        if vim.startswith(output, "\x1bfuzzy") then
+            local fuzzy_query = output:match("^\x1bfuzzy (.*)$")
+            run_fuzzy(fuzzy_query or "", fin_opts)
             return
         end
-        action_open_fileloc(output, separator, fin_opts)
-    end, vim.tbl_extend("force", { header = header, title = "Grep" }, opts))
+        action_default(output, fin_opts)
+    end, vim.tbl_extend("force", { header = header, title = "LiveGrep" }, opts))
 end
 
 ---@param opts Fzf.Opts?
